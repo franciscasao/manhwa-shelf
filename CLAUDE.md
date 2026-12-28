@@ -11,7 +11,7 @@ Manhwa-Shelf is a manga/manhwa library manager with a retro-terminal aesthetic. 
 - `pnpm dev` — Start dev server (port 3000)
 - `pnpm build` — Production build
 - `pnpm lint` — Run ESLint
-- `pnpm db:setup` — Bootstrap PocketBase collections (reads `.env` automatically)
+- `pnpm db:setup` — Import the collections by hand (reads `.env` automatically); normally not needed, see PocketBase Setup
 - No test framework is configured
 - Requires Node.js >=20.9.0
 
@@ -24,7 +24,11 @@ Environment variables:
 - `NEXT_PUBLIC_POCKETBASE_URL` — PocketBase URL (used by both client and server)
 - `PB_ADMIN_EMAIL` / `PB_ADMIN_PASSWORD` — Superuser credentials for setup script and server-side admin auth
 
-Collections (created by `pnpm db:setup`):
+The schema comes from `pocketbase/pb_migrations/`, which PocketBase applies on startup. `1798416000_baseline.js` creates missing collections and never touches existing ones. Add schema changes as new migrations there. `pb_migrations_archive/` holds the old auto-generated ones; don't move them back, because they delete collections.
+
+`pocketbase/docker-compose.yaml` is the deployed service. Before redeploying over the pre-0.43.3 container, follow `pocketbase/REDEPLOY.md`.
+
+Collections:
 
 - **`shelf`** — Library entries; one record per manga, ID is the AniList ID zero-padded to 15 chars
 - **`chapterDownloads`** — Downloaded chapter images stored as PocketBase file fields; indexed by `mangaId`
@@ -55,7 +59,8 @@ Collections (created by `pnpm db:setup`):
 
 All data fetching goes through tRPC. The setup:
 
-- `init.ts` — Creates tRPC context with PocketBase instance; defines `baseProcedure`
+- `init.ts` — Creates tRPC context with the superuser PocketBase client and the verified `userId`; defines `baseProcedure` (public) and `authedProcedure` (signed-in, verified users)
+- `schemas.ts` — `recordIdSchema`; use it for every ID from the client, since IDs go into superuser filter strings
 - `server.tsx` — Server-side options proxy for Server Components (`trpc` export, memoized with `cache()`)
 - `client.tsx` — `TRPCReactProvider` with split links: `httpSubscriptionLink` for subscriptions, `httpBatchLink` for queries/mutations
 - `query-client.ts` — Default 60s stale time, refetch-on-focus disabled
@@ -66,7 +71,7 @@ All data fetching goes through tRPC. The setup:
 - `anilist.ts` — AniList GraphQL proxy (search, fetchById)
 - `source.ts` — Chapter list fetching and caching (fetchChapters query, refreshChapters mutation)
 - `chapter.ts` — Reader data with prev/next navigation (getReader query)
-- `download.ts` — Download queue management with real-time progress via tRPC subscriptions (enqueue, cancel, status, progress)
+- `download.ts` — Download queue management with real-time progress via tRPC subscriptions (enqueue, cancel, status, progress); requires sign-in
 - `catalog.ts` — Catalog browsing
 - `history.ts` — Reading history tracking
 
@@ -75,7 +80,8 @@ All data fetching goes through tRPC. The setup:
 - `src/hooks/use-auth.ts` — `useAuthProvider()` manages auth state via PocketBase authStore; hydrates after mount for SSR compatibility; requires user `verified` flag
 - `src/components/auth-guard.tsx` — `AuthGuard` wraps all routes except `/login`; redirects unauthenticated users, logs out unverified users
 - `src/components/providers.tsx` — Provides `AuthContext` and `TRPCReactProvider`
-- Server-side admin auth: `getServerPB()` in `src/lib/db-server.ts` authenticates with `PB_ADMIN_EMAIL`/`PB_ADMIN_PASSWORD` per request
+- Server-side admin auth: `getServerPB()` in `src/lib/db-server.ts` authenticates with `PB_ADMIN_EMAIL`/`PB_ADMIN_PASSWORD`, cached, and signs in again if PocketBase revokes the token
+- User tokens are checked by PocketBase itself via `verifyUserToken()`; never trust a decoded payload
 
 ### Source Extensions (`src/extensions/`)
 
@@ -91,7 +97,7 @@ To add a new source: implement the `Source` interface, call `registerSource()`, 
 ### Data Flow
 
 - `src/lib/db.ts` — Client-side PocketBase singleton (auto-cancellation disabled)
-- `src/lib/db-server.ts` — `getServerPB()` for server-side routes (fresh admin-authed instance per request)
+- `src/lib/db-server.ts` — `getServerPB()` for server-side routes (cached superuser client) and `verifyUserToken()`
 - `src/hooks/use-shelf.ts` — `useShelf()`: CRUD on `shelf` collection with real-time PocketBase subscriptions
 - `src/hooks/use-source-chapters.ts` — Fetches chapter list via tRPC `source.fetchChapters`
 - `src/hooks/use-chapter-download.ts` — Download queue, tracks per-chapter progress via tRPC subscriptions

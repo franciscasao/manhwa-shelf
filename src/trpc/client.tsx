@@ -4,6 +4,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createTRPCClient, httpBatchLink, splitLink, httpSubscriptionLink } from "@trpc/client";
 import { createTRPCContext } from "@trpc/tanstack-react-query";
+import { EventSource } from "eventsource";
 import { useState } from "react";
 import { makeQueryClient } from "@/trpc/query-client";
 import type { AppRouter } from "@/trpc/routers/_app";
@@ -29,6 +30,11 @@ function getUrl() {
   return `${base}/api/trpc`;
 }
 
+function authHeaders(): Record<string, string> {
+  const token = pb.authStore.token;
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
 export function TRPCReactProvider({ children }: { children: React.ReactNode }) {
   const queryClient = getQueryClient();
   const [trpcClient] = useState(() =>
@@ -36,13 +42,19 @@ export function TRPCReactProvider({ children }: { children: React.ReactNode }) {
       links: [
         splitLink({
           condition: (op) => op.type === "subscription",
-          true: httpSubscriptionLink({ url: getUrl() }),
+          true: httpSubscriptionLink({
+            url: getUrl(),
+            // The browser's own EventSource can't send headers, and a token in the
+            // URL would end up in access logs. Headers are read on every (re)connect.
+            EventSource,
+            eventSourceOptions: {
+              fetch: (url, init) =>
+                fetch(url, { ...init, headers: { ...init.headers, ...authHeaders() } }),
+            },
+          }),
           false: httpBatchLink({
             url: getUrl(),
-            headers: () => {
-              const token = pb.authStore.token;
-              return token ? { Authorization: `Bearer ${token}` } : {};
-            },
+            headers: authHeaders,
           }),
         }),
       ],

@@ -2,20 +2,25 @@
 
 import { useState, useCallback, useEffect, useMemo } from "react";
 import { useTRPCClient } from "@/trpc/client";
+import { useAuth } from "@/hooks/use-auth";
 import type { MangaProgressSnapshot } from "@/lib/types";
 
 export function useAllDownloads() {
   const trpcClient = useTRPCClient();
+  const { user } = useAuth();
+  const userId = user?.id;
 
   const [snapshots, setSnapshots] = useState<MangaProgressSnapshot[]>([]);
 
   // Fetch initial state
   useEffect(() => {
+    if (!userId) return;
     trpcClient.download.allStatus.query().then(setSnapshots);
-  }, [trpcClient]);
+  }, [trpcClient, userId]);
 
   // Subscribe to live updates
   useEffect(() => {
+    if (!userId) return;
     const sub = trpcClient.download.allProgress.subscribe(undefined, {
       onData(data: MangaProgressSnapshot[]) {
         setSnapshots(data);
@@ -24,8 +29,9 @@ export function useAllDownloads() {
 
     return () => {
       sub.unsubscribe();
+      setSnapshots([]);
     };
-  }, [trpcClient]);
+  }, [trpcClient, userId]);
 
   const cancelManga = useCallback(
     (mangaId: string) => {

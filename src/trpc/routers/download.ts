@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { createTRPCRouter, baseProcedure } from "@/trpc/init";
+import { createTRPCRouter, authedProcedure } from "@/trpc/init";
+import { recordIdSchema } from "@/trpc/schemas";
 import { downloadManager } from "@/lib/download-manager";
 import { eventChannel } from "@/lib/event-channel";
 import { getServerPB } from "@/lib/db-server";
@@ -13,10 +14,10 @@ const downloadItemSchema = z.object({
 });
 
 export const downloadRouter = createTRPCRouter({
-  enqueue: baseProcedure
+  enqueue: authedProcedure
     .input(
       z.object({
-        mangaId: z.string().min(1),
+        mangaId: recordIdSchema,
         mangaTitle: z.string(),
         items: z.array(downloadItemSchema).min(1),
       }),
@@ -25,30 +26,30 @@ export const downloadRouter = createTRPCRouter({
       return downloadManager.enqueue(input.mangaId, input.mangaTitle, input.items);
     }),
 
-  cancel: baseProcedure
-    .input(z.object({ mangaId: z.string().min(1) }))
+  cancel: authedProcedure
+    .input(z.object({ mangaId: recordIdSchema }))
     .mutation(({ input }) => {
       downloadManager.cancel(input.mangaId);
     }),
 
-  dismissError: baseProcedure
-    .input(z.object({ mangaId: z.string().min(1) }))
+  dismissError: authedProcedure
+    .input(z.object({ mangaId: recordIdSchema }))
     .mutation(({ input }) => {
       downloadManager.dismissError(input.mangaId);
     }),
 
-  status: baseProcedure
-    .input(z.object({ mangaId: z.string().min(1) }))
+  status: authedProcedure
+    .input(z.object({ mangaId: recordIdSchema }))
     .query(({ input }) => {
       return downloadManager.getStatus(input.mangaId);
     }),
 
-  allStatus: baseProcedure
+  allStatus: authedProcedure
     .query(() => {
       return downloadManager.getAllActive();
     }),
 
-  allProgress: baseProcedure
+  allProgress: authedProcedure
     .subscription(async function* ({ signal }) {
       yield downloadManager.getAllActive();
       yield* eventChannel<MangaProgressSnapshot[]>({
@@ -58,10 +59,10 @@ export const downloadRouter = createTRPCRouter({
       });
     }),
 
-  remove: baseProcedure
+  remove: authedProcedure
     .input(
       z.object({
-        mangaId: z.string().min(1),
+        mangaId: recordIdSchema,
         chapterNum: z.number().int().positive(),
       }),
     )
@@ -119,8 +120,8 @@ export const downloadRouter = createTRPCRouter({
       }
     }),
 
-  progress: baseProcedure
-    .input(z.object({ mangaId: z.string().min(1) }))
+  progress: authedProcedure
+    .input(z.object({ mangaId: recordIdSchema }))
     .subscription(async function* ({ input, signal }) {
       const { mangaId } = input;
 

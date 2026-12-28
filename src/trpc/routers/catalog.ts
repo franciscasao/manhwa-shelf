@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { createTRPCRouter, baseProcedure } from "@/trpc/init";
+import { recordIdSchema } from "@/trpc/schemas";
 import type { Manga } from "@/lib/types";
 
 function recordToManga(record: Record<string, unknown>): Manga {
@@ -40,7 +41,7 @@ export const catalogRouter = createTRPCRouter({
     }),
 
   getDownloadedChapters: baseProcedure
-    .input(z.object({ mangaId: z.string().min(1) }))
+    .input(z.object({ mangaId: recordIdSchema }))
     .query(async ({ ctx, input }) => {
       const { pb } = ctx;
       const records = await pb.collection("chapterDownloads").getFullList({

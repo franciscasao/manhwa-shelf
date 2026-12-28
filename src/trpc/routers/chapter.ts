@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { createTRPCRouter, baseProcedure } from "@/trpc/init";
+import { recordIdSchema } from "@/trpc/schemas";
 import { TRPCError } from "@trpc/server";
 
 export interface ChapterReaderRaw {
@@ -16,7 +17,7 @@ export const chapterRouter = createTRPCRouter({
   getReader: baseProcedure
     .input(
       z.object({
-        mangaId: z.string().min(1),
+        mangaId: recordIdSchema,
         chapterNum: z.number().int().positive(),
       }),
     )
