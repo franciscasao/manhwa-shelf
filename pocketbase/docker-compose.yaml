@@ -1,25 +1,45 @@
 version: "3.8"
 
 services:
+  # PocketBase runs as uid 1001, but Docker creates the data volume owned by root.
+  # Runs before PocketBase starts; also fixes ownership of data restored as root.
+  pocketbase-permissions:
+    image: adrianmusante/pocketbase:0.43.3
+    user: "0:0"
+    entrypoint: ["chown", "-R", "1001:1001", "/pocketbase/data"]
+    restart: "no"
+    network_mode: none
+    volumes:
+      - pocketbase-data:/pocketbase/data
+
   pocketbase:
-    image: adrianmusante/pocketbase:latest
+    image: adrianmusante/pocketbase:0.43.3
     restart: always
+    depends_on:
+      pocketbase-permissions:
+        condition: service_completed_successfully
     expose:
       - 8090
     volumes:
-      - pocketbase-data:/pb/pb_data
-      - ./pb_migrations:/pb/pb_migrations
-      - ./pb_hooks:/pb/pb_hooks
+      - pocketbase-data:/pocketbase/data
+      - ./pb_migrations:/pocketbase/migrations:ro
+      - ./pb_hooks:/pocketbase/hooks:ro
     environment:
       - POCKETBASE_ADMIN_EMAIL=${ADMIN_EMAIL}
       - POCKETBASE_ADMIN_PASSWORD=${ADMIN_PASSWORD}
       - POCKETBASE_ADMIN_UPSERT=true
       - POCKETBASE_PORT_NUMBER=8090
+      # Migrations and hooks come from Git and are mounted read-only, so don't try to
+      # generate migration files or reload hooks when Dokploy replaces the checkout.
+      - POCKETBASE_OPTS=--automigrate=false --hooksWatch=false
+      # Optional: address that gets an email when someone registers (needs SMTP
+      # set up in the PocketBase dashboard)
+      - ADMIN_NOTIFY_EMAIL=${ADMIN_NOTIFY_EMAIL:-}
       # Optional: Encryption key for securing app settings (OAuth2 secrets, SMTP passwords, etc.)
       # Uncomment and set a secure key in your .env file for production use
       # - POCKETBASE_ENCRYPTION_KEY=${ENCRYPTION_KEY}
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:8090/_/"]
+      test: ["CMD", "wget", "-qO-", "http://localhost:8090/api/health"]
       interval: 30s
       timeout: 10s
       retries: 3

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { createTRPCRouter, authedProcedure } from "@/trpc/init";
+import { recordIdSchema } from "@/trpc/schemas";
 import { ClientResponseError } from "pocketbase";
 
 export const historyRouter = createTRPCRouter({
@@ -7,7 +8,7 @@ export const historyRouter = createTRPCRouter({
   saveProgress: authedProcedure
     .input(
       z.object({
-        mangaId: z.string(),
+        mangaId: recordIdSchema,
         chapterNum: z.number(),
         pageIndex: z.number().int().min(0),
         totalPages: z.number().int().min(1),
@@ -68,7 +69,7 @@ export const historyRouter = createTRPCRouter({
 
   /** Get reading progress for a specific chapter */
   getProgress: authedProcedure
-    .input(z.object({ mangaId: z.string(), chapterNum: z.number() }))
+    .input(z.object({ mangaId: recordIdSchema, chapterNum: z.number() }))
     .query(async ({ ctx, input }) => {
       const { pb, userId } = ctx;
       try {
@@ -90,7 +91,7 @@ export const historyRouter = createTRPCRouter({
 
   /** Get all completed chapter numbers for a manga */
   getCompletedChapters: authedProcedure
-    .input(z.object({ mangaId: z.string() }))
+    .input(z.object({ mangaId: recordIdSchema }))
     .query(async ({ ctx, input }) => {
       const { pb, userId } = ctx;
       try {

@@ -3,6 +3,7 @@
 import { useState, useCallback, useMemo, useEffect } from "react";
 import { pb } from "@/lib/db";
 import { useTRPCClient } from "@/trpc/client";
+import { useAuth } from "@/hooks/use-auth";
 import type {
   ChapterProgress,
   DownloadQueueItem,
@@ -41,6 +42,8 @@ function snapshotToProgress(snapshot: MangaProgressSnapshot | null): {
 
 export function useChapterDownload(mangaId: string, mangaTitle: string) {
   const trpcClient = useTRPCClient();
+  const { user } = useAuth();
+  const userId = user?.id;
 
   const [serverState, setServerState] = useState<MangaProgressSnapshot | null>(null);
   const [downloadRecords, setDownloadRecords] = useState<
@@ -49,13 +52,15 @@ export function useChapterDownload(mangaId: string, mangaTitle: string) {
 
   // Fetch initial server state
   useEffect(() => {
+    if (!userId) return;
     trpcClient.download.status
       .query({ mangaId })
       .then(setServerState);
-  }, [trpcClient, mangaId]);
+  }, [trpcClient, mangaId, userId]);
 
   // Subscribe to live progress updates
   useEffect(() => {
+    if (!userId) return;
     const sub = trpcClient.download.progress.subscribe(
       { mangaId },
       {
@@ -67,8 +72,9 @@ export function useChapterDownload(mangaId: string, mangaTitle: string) {
 
     return () => {
       sub.unsubscribe();
+      setServerState(null);
     };
-  }, [trpcClient, mangaId]);
+  }, [trpcClient, mangaId, userId]);
 
   // PocketBase subscription for tracking downloadedChapters set
   useEffect(() => {
